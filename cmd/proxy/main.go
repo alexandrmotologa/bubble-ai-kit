@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/app"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/app"
 )
 
 func main() {

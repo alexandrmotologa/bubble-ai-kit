@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/store"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/store"
 )
 
 func newTestMux() http.Handler {

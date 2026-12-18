@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/metering"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/repair"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/metering"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/repair"
 )
 
 // ExecuteInput describes a single runtime inference call against a Bubble schema.

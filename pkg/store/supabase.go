@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/metering"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/repair"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/metering"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/repair"
 )
 
 // SupabaseStore persists Bubble schemas, tenant usage, logs, and rate limits in Supabase Postgres via PostgREST.

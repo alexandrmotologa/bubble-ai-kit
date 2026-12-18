@@ -3,7 +3,7 @@ package handler
 import (
 	"net/http"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/app"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/app"
 )
 
 // Execute handles POST /api/execute on Vercel Go Serverless Runtime.

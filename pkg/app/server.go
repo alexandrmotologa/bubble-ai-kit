@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/ai"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/exporter"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/metering"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/pii"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/repair"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/security"
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/store"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/ai"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/exporter"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/metering"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/pii"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/repair"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/security"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/store"
 )
 
 var validSessionRe = regexp.MustCompile(`^[a-zA-Z0-9_\-]{3,64}$`)

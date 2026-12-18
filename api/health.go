@@ -3,7 +3,7 @@ package handler
 import (
 	"net/http"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/app"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/app"
 )
 
 // Health handles GET /api/health on Vercel Go Serverless Runtime.

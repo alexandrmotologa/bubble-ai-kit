@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/repair"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/repair"
 )
 
 // GenerateAPIConnectorJSON builds an importable Bubble.io API Connector call configuration.

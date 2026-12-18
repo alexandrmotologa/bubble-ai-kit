@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/metering"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/metering"
 )
 
 func TestMemoryStoreQuotaAndPublish(t *testing.T) {

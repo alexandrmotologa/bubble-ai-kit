@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alexandrmotologa/bubble-ai-kit/internal/repair"
+	"github.com/alexandrmotologa/bubble-ai-kit/pkg/repair"
 )
 
 func TestGenerateBubbleExports(t *testing.T) {
