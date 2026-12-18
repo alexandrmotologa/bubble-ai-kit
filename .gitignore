@@ -1,0 +1,27 @@
+# Binaries and build outputs
+/bubble-ai-kit
+/bubble-ai-kit.exe
+/server
+*.exe
+*.out
+*.test
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+
+# Vercel local state
+.vercel
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Scratch and temporary test artifacts
+/coverage.out
+/playwright-report/
+/test-results/
