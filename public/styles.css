@@ -568,6 +568,12 @@ textarea {
   margin-bottom: 8px;
 }
 
+.token-strip .pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .token-strip:empty {
   display: none;
 }

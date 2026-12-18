@@ -640,8 +640,25 @@
     if (e.target === els.exportModal) closeExportModal();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !els.exportModal.hidden) {
+    if (els.exportModal.hidden) return;
+    if (e.key === "Escape") {
       closeExportModal();
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = Array.from(
+        els.exportModal.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   });
 
