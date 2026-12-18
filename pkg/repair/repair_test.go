@@ -83,3 +83,30 @@ func TestValidateSchemaLimits(t *testing.T) {
 		t.Fatalf("expected error for >25 schema fields")
 	}
 }
+
+func TestRepairEuropeanNumbersCommentsAndEarlierBraces(t *testing.T) {
+	raw := `Note: {draft preview}
+// Extracted below
+{"contact_name": "Nordik GmbH", /* seats */ "estimated_seats": "2.480,50", "qualified": true, "fit_tier": "pro" /* fallback */}`
+	s := SchemaSpec{
+		Slug: "euro-test",
+		Name: "EuroTest",
+		Fields: []FieldSpec{
+			{Name: "contact_name", BubbleType: "text", Required: true},
+			{Name: "estimated_seats", BubbleType: "number", Required: true},
+			{Name: "qualified", BubbleType: "yes/no", Required: true},
+			{Name: "fit_tier", BubbleType: "enum", Required: true, EnumValues: []string{"starter", "pro"}},
+		},
+	}
+
+	res := RepairAndValidate(raw, s)
+	if !res.OK {
+		t.Fatalf("expected repair success, got %s: %s", res.ErrorCode, res.ErrorMessage)
+	}
+	if res.Data["estimated_seats"] != float64(2480.5) {
+		t.Fatalf("expected European number 2480.5, got %v", res.Data["estimated_seats"])
+	}
+	if !slices.Contains(res.RepairsApplied, "stripped_json_comments") {
+		t.Fatalf("expected stripped_json_comments tag in %v", res.RepairsApplied)
+	}
+}

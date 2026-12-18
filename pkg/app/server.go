@@ -52,7 +52,7 @@ func NewServer(st store.Store) *Server {
 	return &Server{
 		Store:             st,
 		HTTPClient:        &http.Client{Timeout: 20 * time.Second},
-		WebhookHTTPClient: &http.Client{Timeout: 6 * time.Second},
+		WebhookHTTPClient: security.SafeHTTPClient(6*time.Second, nil),
 		StartedAt:         time.Now().UTC(),
 	}
 }
@@ -90,17 +90,17 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 type executeRequest struct {
-	SchemaSlug   string             `json:"schemaSlug"`
-	Schema       *repair.SchemaSpec `json:"schema,omitempty"`
-	Prompt       string             `json:"prompt"`
-	AppID        string             `json:"appId,omitempty"`
-	UserID       string             `json:"userId,omitempty"`
-	Plan         string             `json:"plan,omitempty"`
-	Provider     string             `json:"provider,omitempty"`
-	FaultMode    string             `json:"faultMode,omitempty"`
-	RestorePii   *bool              `json:"restorePii,omitempty"`
-	TimeoutMs    int                `json:"timeoutMs,omitempty"`
-	CallbackURL  string             `json:"callbackUrl,omitempty"`
+	SchemaSlug  string             `json:"schemaSlug"`
+	Schema      *repair.SchemaSpec `json:"schema,omitempty"`
+	Prompt      string             `json:"prompt"`
+	AppID       string             `json:"appId,omitempty"`
+	UserID      string             `json:"userId,omitempty"`
+	Plan        string             `json:"plan,omitempty"`
+	Provider    string             `json:"provider,omitempty"`
+	FaultMode   string             `json:"faultMode,omitempty"`
+	RestorePii  *bool              `json:"restorePii,omitempty"`
+	TimeoutMs   int                `json:"timeoutMs,omitempty"`
+	CallbackURL string             `json:"callbackUrl,omitempty"`
 }
 
 // HandleExecute runs tenant quota checks, PII vault masking, LLM failover, and JSON schema repair.
@@ -214,9 +214,24 @@ func (s *Server) HandleExecute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Step 1: Reversible PII Vault masking before outbound LLM dispatch.
+	// Step 1: Reversible PII Vault masking when at least one schema field enables PIIMask.
+	protectedFields := make([]string, 0, len(schema.Fields))
+	for _, f := range schema.Fields {
+		if f.PIIMask {
+			protectedFields = append(protectedFields, f.Name)
+		}
+	}
 	vault := pii.NewVault()
-	masked := vault.Mask(req.Prompt)
+	var masked pii.MaskResult
+	if len(protectedFields) > 0 {
+		masked = vault.Mask(req.Prompt)
+	} else {
+		masked = pii.MaskResult{
+			MaskedText: req.Prompt,
+			Findings:   []pii.Finding{},
+			Count:      0,
+		}
+	}
 
 	// Step 2: Execute within Bubble timeout budget (< 30s).
 	budget := metering.TimeoutBudget(req.TimeoutMs)
@@ -272,10 +287,12 @@ func (s *Server) HandleExecute(w http.ResponseWriter, r *http.Request) {
 			"pii": map[string]any{
 				"maskedCount":         masked.Count,
 				"restoredCount":       0,
+				"protectedFields":     protectedFields,
 				"maskedPromptPreview": masked.MaskedText,
 				"findings":            masked.Findings,
 			},
-			"usage": usageSnap,
+			"inputTokens": inputTokens,
+			"usage":       usageSnap,
 		})
 		return
 	}
@@ -325,10 +342,12 @@ func (s *Server) HandleExecute(w http.ResponseWriter, r *http.Request) {
 		"pii": map[string]any{
 			"maskedCount":         masked.Count,
 			"restoredCount":       restoredCount,
+			"protectedFields":     protectedFields,
 			"maskedPromptPreview": masked.MaskedText,
 			"findings":            masked.Findings,
 		},
-		"usage": usageSnap,
+		"inputTokens": inputTokens,
+		"usage":       usageSnap,
 	}
 
 	// Optional anti-SSRF Bubble Backend Workflow callback.
@@ -433,6 +452,15 @@ func (s *Server) HandleSchemas(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "errorCode": "INVALID_SCHEMA", "errorMessage": err.Error()})
 			return
 		}
+		if strings.EqualFold(req.Action, "preview") {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":               true,
+				"schema":           *req.Schema,
+				"apiConnectorJson": exporter.GenerateAPIConnectorJSON(*req.Schema, baseURL),
+				"ssaJs":            exporter.GenerateSSAJavaScript(*req.Schema, baseURL),
+			})
+			return
+		}
 		saved, err := s.Store.UpsertSchema(r.Context(), sessionKey, *req.Schema)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "errorCode": "SAVE_FAILED", "errorMessage": err.Error()})
@@ -531,7 +559,11 @@ func (s *Server) dispatchWebhook(ctx context.Context, callbackURL string, payloa
 	if sig := security.SignHMAC(os.Getenv("BUBBLEKIT_WEBHOOK_SECRET"), body); sig != "" {
 		req.Header.Set("X-BubbleKit-Signature", sig)
 	}
-	resp, err := s.WebhookHTTPClient.Do(req)
+	client := s.WebhookHTTPClient
+	if s.LookupIP != nil {
+		client = security.SafeHTTPClient(6*time.Second, s.LookupIP)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}

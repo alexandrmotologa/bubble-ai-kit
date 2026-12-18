@@ -27,6 +27,9 @@ func TestGenerateBubbleExports(t *testing.T) {
 	if !strings.Contains(rawJSON, "https://bubble-ai-kit.vercel.app/api/execute") {
 		t.Fatalf("expected live endpoint URL inside API Connector export")
 	}
+	if !strings.Contains(rawJSON, `"maskedCount": 0`) {
+		t.Fatalf("expected dynamic maskedCount 0 when no PIIMask fields exist, got: %s", rawJSON)
+	}
 
 	ssa := GenerateSSAJavaScript(schema, "https://bubble-ai-kit.vercel.app")
 	if !strings.Contains(ssa, "async function(properties, context)") || !strings.Contains(ssa, `"lead-qualification"`) {

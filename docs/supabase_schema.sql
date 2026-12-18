@@ -128,3 +128,94 @@ create policy bubblekit_rate_limits_server_only on public.bubblekit_rate_limits
   for all to anon, authenticated
   using (bubblekit_internal.verify_server_secret())
   with check (bubblekit_internal.verify_server_secret());
+
+create or replace function public.bubblekit_consume_quota(
+  p_session_key text,
+  p_app_id text,
+  p_user_id text,
+  p_plan text,
+  p_daily_limit integer,
+  p_tokens integer
+)
+returns table (
+  requests_used integer,
+  tokens_used integer,
+  allowed boolean
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_today date := (now() at time zone 'utc')::date;
+  v_req integer;
+  v_tok integer;
+begin
+  if not bubblekit_internal.verify_server_secret() then
+    raise exception 'unauthorized' using errcode = '42501';
+  end if;
+
+  insert into public.bubblekit_tenant_usage (
+    session_key, app_id, user_id, plan, usage_date, requests_used, tokens_used, updated_at
+  )
+  values (
+    p_session_key, p_app_id, p_user_id, p_plan, v_today, 0, 0, now()
+  )
+  on conflict (session_key, app_id, user_id, usage_date) do nothing;
+
+  select u.requests_used, u.tokens_used
+  into v_req, v_tok
+  from public.bubblekit_tenant_usage u
+  where u.session_key = p_session_key
+    and u.app_id = p_app_id
+    and u.user_id = p_user_id
+    and u.usage_date = v_today
+  for update;
+
+  if v_req >= p_daily_limit then
+    return query select v_req, v_tok, false;
+    return;
+  end if;
+
+  update public.bubblekit_tenant_usage u
+  set requests_used = u.requests_used + 1,
+      tokens_used = u.tokens_used + greatest(p_tokens, 0),
+      plan = p_plan,
+      updated_at = now()
+  where u.session_key = p_session_key
+    and u.app_id = p_app_id
+    and u.user_id = p_user_id
+    and u.usage_date = v_today
+  returning u.requests_used, u.tokens_used into v_req, v_tok;
+
+  return query select v_req, v_tok, true;
+end;
+$$;
+
+create or replace function public.bubblekit_check_rate_limit(
+  p_scope_key text,
+  p_window_bucket text,
+  p_max_per_minute integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hits integer;
+begin
+  if not bubblekit_internal.verify_server_secret() then
+    raise exception 'unauthorized' using errcode = '42501';
+  end if;
+
+  insert into public.bubblekit_rate_limits (scope_key, window_bucket, hit_count, updated_at)
+  values (p_scope_key, p_window_bucket, 1, now())
+  on conflict (scope_key, window_bucket)
+  do update set hit_count = public.bubblekit_rate_limits.hit_count + 1,
+                updated_at = now()
+  returning hit_count into v_hits;
+
+  return v_hits <= p_max_per_minute;
+end;
+$$;

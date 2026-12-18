@@ -3,7 +3,11 @@ package security
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestAntiSSRFValidation(t *testing.T) {
@@ -29,6 +33,27 @@ func TestAntiSSRFValidation(t *testing.T) {
 		if err := ValidateCallbackURL(ctx, blocked, publicLookup); err == nil {
 			t.Fatalf("expected SSRF URL %q to be rejected", blocked)
 		}
+	}
+}
+
+func TestSafeHTTPClientBlocksDialAndRedirects(t *testing.T) {
+	localSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer localSrv.Close()
+
+	// Even if a DNS hostname resolves to loopback at dial time, SafeHTTPClient must block it.
+	client := SafeHTTPClient(2*time.Second, func(_ context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	})
+	if _, err := client.Get(localSrv.URL); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("expected dial-time SSRF block, got err=%v", err)
+	}
+
+	// Verify CheckRedirect blocks redirect to private/loopback target.
+	req, _ := http.NewRequest(http.MethodPost, "https://127.0.0.1/metadata", nil)
+	if err := client.CheckRedirect(req, []*http.Request{{}}); err == nil || !strings.Contains(err.Error(), "redirect blocked") {
+		t.Fatalf("expected redirect SSRF block, got err=%v", err)
 	}
 }
 

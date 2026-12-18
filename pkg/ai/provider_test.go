@@ -43,4 +43,8 @@ func TestDeterministicExtractionAndFaultRepair(t *testing.T) {
 	if repaired.Data["fit_tier"] != "enterprise" {
 		t.Fatalf("expected enterprise tier, got %v", repaired.Data["fit_tier"])
 	}
+	pts, ok := repaired.Data["pain_points"].([]string)
+	if !ok || len(pts) != 2 || pts[0] != "manual invoice triage" || pts[1] != "slow approvals" {
+		t.Fatalf("expected clean pain_points without PII fragments, got %#v", repaired.Data["pain_points"])
+	}
 }

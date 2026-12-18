@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 const MaxRequestBodyBytes = 64 * 1024
@@ -110,6 +111,56 @@ func ValidateCallbackURL(ctx context.Context, rawURL string, lookup LookupIPFunc
 		}
 	}
 	return nil
+}
+
+// SafeHTTPClient builds an HTTP client that prevents DNS rebinding at dial time and blocks SSRF redirects.
+func SafeHTTPClient(timeout time.Duration, lookup LookupIPFunc) *http.Client {
+	if timeout <= 0 {
+		timeout = 6 * time.Second
+	}
+	dialer := &net.Dialer{Timeout: timeout}
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			resolveFn := lookup
+			if resolveFn == nil {
+				resolveFn = net.DefaultResolver.LookupIPAddr
+			}
+			var ips []net.IPAddr
+			if parsed := net.ParseIP(host); parsed != nil {
+				ips = []net.IPAddr{{IP: parsed}}
+			} else {
+				ips, err = resolveFn(ctx, host)
+				if err != nil || len(ips) == 0 {
+					return nil, fmt.Errorf("failed to resolve callback host %q", host)
+				}
+			}
+			for _, ipAddr := range ips {
+				if isBlockedIP(ipAddr.IP) {
+					return nil, fmt.Errorf("blocked private or metadata IP %s during dial", ipAddr.IP.String())
+				}
+			}
+			// Dial the validated IP directly so DNS cannot rebind between check and connect.
+			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		},
+	}
+
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return errors.New("callback exceeded maximum redirect hops")
+			}
+			if err := ValidateCallbackURL(req.Context(), req.URL.String(), lookup); err != nil {
+				return fmt.Errorf("redirect blocked by anti-SSRF policy: %w", err)
+			}
+			return nil
+		},
+	}
 }
 
 func isBlockedIP(ip net.IP) bool {

@@ -17,12 +17,14 @@
     ssaJs: "",
     activeExportTab: "connector",
     lastRunSucceeded: false,
+    isDirty: false,
     busy: false
   };
 
   const els = {
     runtimeBadge: document.getElementById("runtime-badge"),
     schemaTabs: document.getElementById("schema-tabs"),
+    dirtyPill: document.getElementById("dirty-pill"),
     schemaStatusPill: document.getElementById("schema-status-pill"),
     schemaName: document.getElementById("schema-name"),
     schemaSlug: document.getElementById("schema-slug"),
@@ -33,6 +35,7 @@
     bubbleAppId: document.getElementById("bubble-app-id"),
     bubbleUserId: document.getElementById("bubble-user-id"),
     runtimePrompt: document.getElementById("runtime-prompt"),
+    providerMode: document.getElementById("provider-mode"),
     faultMode: document.getElementById("fault-mode"),
     restorePii: document.getElementById("restore-pii"),
     btnRun: document.getElementById("btn-run-pipeline"),
@@ -145,11 +148,39 @@
     renderLogs();
   }
 
-  function selectSchema(schema) {
+  function setDirty(dirty) {
+    state.isDirty = Boolean(dirty);
+    if (els.dirtyPill) {
+      els.dirtyPill.hidden = !state.isDirty;
+    }
+  }
+
+  function resetInspector() {
+    els.stageProviderBadge.textContent = "Waiting for run";
+    els.stageProviderBadge.className = "pill pill-neutral";
+    els.metricPlan.textContent = "-";
+    els.metricCredits.textContent = "-";
+    els.metricLatency.textContent = "-";
+    els.metricCounts.textContent = "-";
+    els.piiSummaryPill.textContent = "0 masked";
+    els.piiSummaryPill.className = "pill pill-neutral";
+    els.piiFindingsBar.innerHTML = "";
+    els.piiMaskedPreview.textContent = "Run the pipeline to inspect the masked outbound prompt sent to upstream models.";
+    els.repairStatusPill.textContent = "Idle";
+    els.repairStatusPill.className = "pill pill-neutral";
+    els.repairTagsBar.innerHTML = "";
+    els.rawOutputBox.textContent = "{}";
+    els.repairedOutputBox.className = "code-box code-box-valid mono";
+    els.repairedOutputBox.textContent = "{}";
+  }
+
+  function selectSchema(schema, isNew = false) {
     state.activeSlug = schema.slug;
     state.draft = JSON.parse(JSON.stringify(schema));
     state.lastRunSucceeded = false;
     els.btnPublishSchema.disabled = true;
+    setDirty(isNew);
+    resetInspector();
 
     renderSchemaTabs();
     renderDraftForm();
@@ -204,6 +235,7 @@
       nameInput.setAttribute("aria-label", `Field ${idx + 1} name`);
       nameInput.addEventListener("input", (e) => {
         f.name = e.target.value;
+        setDirty(true);
       });
 
       const typeSelect = document.createElement("select");
@@ -220,6 +252,7 @@
         if (f.bubbleType === "enum" && (!f.enumValues || f.enumValues.length === 0)) {
           f.enumValues = ["option_a", "option_b"];
         }
+        setDirty(true);
         renderFields();
       });
 
@@ -230,6 +263,7 @@
       reqBox.checked = Boolean(f.required);
       reqBox.addEventListener("change", (e) => {
         f.required = e.target.checked;
+        setDirty(true);
       });
       reqLabel.append(reqBox, document.createTextNode("Req"));
 
@@ -240,6 +274,7 @@
       piiBox.checked = Boolean(f.piiMask);
       piiBox.addEventListener("change", (e) => {
         f.piiMask = e.target.checked;
+        setDirty(true);
       });
       piiLabel.append(piiBox, document.createTextNode("PII"));
 
@@ -250,6 +285,7 @@
       delBtn.disabled = fields.length <= 1;
       delBtn.addEventListener("click", () => {
         fields.splice(idx, 1);
+        setDirty(true);
         renderFields();
       });
 
@@ -264,6 +300,7 @@
         enumInput.setAttribute("aria-label", `Field ${idx + 1} enum values`);
         enumInput.addEventListener("input", (e) => {
           f.enumValues = e.target.value.split(",").map((x) => x.trim()).filter(Boolean);
+          setDirty(true);
         });
         row.appendChild(enumInput);
       }
@@ -293,6 +330,7 @@
     state.activeSlug = data.schema.slug;
     state.apiConnectorJson = data.apiConnectorJson || "";
     state.ssaJs = data.ssaJs || "";
+    setDirty(false);
     await loadSchemas(data.schema.slug);
     showToast(`Saved ${data.schema.name} draft (v${data.schema.version}).`, "success");
   }
@@ -325,6 +363,7 @@
         body: JSON.stringify({
           schema: state.draft,
           prompt: els.runtimePrompt.value,
+          provider: els.providerMode.value,
           faultMode: els.faultMode.value,
           restorePii: els.restorePii.checked
         })
@@ -357,7 +396,10 @@
     const pii = res.pii || {};
     const repairs = Array.isArray(res.repairsApplied) ? res.repairsApplied : [];
 
-    els.metricPlan.textContent = String(usage.plan || els.tenantPlan.value).toUpperCase();
+    const planLabel = String(usage.plan || els.tenantPlan.value).toUpperCase();
+    const inTok = typeof res.inputTokens === "number" ? res.inputTokens : 0;
+    const maxTok = typeof usage.maxInputTokens === "number" ? usage.maxInputTokens : null;
+    els.metricPlan.textContent = maxTok ? `${planLabel} · ${inTok} / ${maxTok}` : planLabel;
     els.metricCredits.textContent =
       typeof usage.creditsRemaining === "number" && typeof usage.dailyLimit === "number"
         ? `${usage.creditsRemaining} / ${usage.dailyLimit}`
@@ -445,6 +487,7 @@
     }
     state.apiConnectorJson = data.apiConnectorJson || "";
     state.ssaJs = data.ssaJs || "";
+    setDirty(false);
     await loadSchemas(data.schema.slug);
     showToast(`Published ${data.schema.name} v${data.schema.version} to production contract.`, "success");
   }
@@ -515,7 +558,18 @@
     }
   }
 
-  function openExportModal() {
+  async function openExportModal() {
+    syncDraftHeaderInputs();
+    if (state.draft) {
+      const { status, data } = await apiFetch("/api/schemas", {
+        method: "POST",
+        body: JSON.stringify({ action: "preview", schema: state.draft })
+      });
+      if (status < 400 && data.ok) {
+        state.apiConnectorJson = data.apiConnectorJson || state.apiConnectorJson;
+        state.ssaJs = data.ssaJs || state.ssaJs;
+      }
+    }
     renderExportModalContent();
     els.exportModal.hidden = false;
     els.btnCloseExport.focus();
@@ -536,6 +590,10 @@
     });
   });
 
+  [els.schemaName, els.schemaSlug, els.schemaPrompt].forEach((input) => {
+    input.addEventListener("input", () => setDirty(true));
+  });
+
   els.btnAddField.addEventListener("click", () => {
     if (!state.draft || state.draft.fields.length >= 25) {
       showToast("Schemas are capped at 25 fields.", "error");
@@ -547,6 +605,7 @@
       required: false,
       piiMask: false
     });
+    setDirty(true);
     renderFields();
   });
 
@@ -566,7 +625,7 @@
       ]
     };
     state.schemas.push(fresh);
-    selectSchema(fresh);
+    selectSchema(fresh, true);
     showToast("Created new draft schema. Save Draft to persist to Supabase.", "success");
   });
 

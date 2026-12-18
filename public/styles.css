@@ -459,12 +459,17 @@ textarea {
   cursor: pointer;
 }
 
-.run-controls {
+.run-controls,
+.run-bar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.run-bar {
+  margin-top: 12px;
 }
 
 /* Pills */
@@ -501,6 +506,16 @@ textarea {
   background: var(--danger-bg);
   color: var(--danger);
   border: 1px solid #FECACA;
+}
+
+.pill-amber {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.pill[hidden] {
+  display: none;
 }
 
 /* Inspector Stages */

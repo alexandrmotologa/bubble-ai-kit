@@ -42,6 +42,7 @@
         <div class="pane-header">
           <h1 id="designer-heading" class="pane-title">Bubble Schema Contract</h1>
           <div class="schema-meta-actions">
+            <span id="dirty-pill" class="pill pill-amber" hidden>Unsaved changes</span>
             <span id="schema-status-pill" class="pill pill-neutral">DRAFT v1</span>
             <button type="button" id="btn-save-schema" class="btn btn-secondary">Save Draft</button>
           </div>
@@ -106,7 +107,17 @@
             <textarea id="runtime-prompt" rows="4" placeholder="Paste customer text, email, phone, IBAN, or invoice summary..."></textarea>
           </div>
 
-          <div class="form-row-2 align-end">
+          <div class="form-row-2">
+            <div class="field-group">
+              <label for="provider-mode">Provider Routing</label>
+              <select id="provider-mode">
+                <option value="auto" selected>Auto Failover (Env Keys / Fallback)</option>
+                <option value="deterministic">Deterministic Local Parser</option>
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+                <option value="anthropic">Anthropic (claude-3-5-haiku)</option>
+              </select>
+            </div>
             <div class="field-group">
               <label for="fault-mode">LLM Fault Simulation</label>
               <select id="fault-mode">
@@ -114,20 +125,20 @@
                 <option value="type_mismatch">Type Mismatch ($ / yes / CSV list)</option>
                 <option value="missing_required">Missing Required Field Error</option>
                 <option value="timeout_failover">18s Timeout Failover</option>
-                <option value="none">Clean Deterministic / Live LLM</option>
+                <option value="none">Clean Live / Deterministic</option>
               </select>
             </div>
+          </div>
 
-            <div class="run-controls">
-              <label class="checkbox-inline" for="restore-pii">
-                <input id="restore-pii" type="checkbox" checked />
-                <span>Restore PII</span>
-              </label>
-              <button type="button" id="btn-run-pipeline" class="btn btn-primary">
-                <span id="run-spinner" class="spinner" hidden aria-hidden="true"></span>
-                <span id="run-label">Run Pipeline</span>
-              </button>
-            </div>
+          <div class="run-bar">
+            <label class="checkbox-inline" for="restore-pii">
+              <input id="restore-pii" type="checkbox" checked />
+              <span>Restore PII</span>
+            </label>
+            <button type="button" id="btn-run-pipeline" class="btn btn-primary">
+              <span id="run-spinner" class="spinner" hidden aria-hidden="true"></span>
+              <span id="run-label">Run Pipeline</span>
+            </button>
           </div>
         </div>
       </section>
@@ -151,7 +162,7 @@
           </div>
           <div class="quota-grid">
             <div class="metric-cell">
-              <span class="metric-label">Plan Tier</span>
+              <span class="metric-label">Plan &amp; Input Tokens</span>
               <span id="metric-plan" class="metric-value mono">-</span>
             </div>
             <div class="metric-cell">

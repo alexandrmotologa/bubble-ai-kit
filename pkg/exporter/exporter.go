@@ -16,7 +16,11 @@ func GenerateAPIConnectorJSON(schema repair.SchemaSpec, baseURL string) string {
 	}
 
 	sampleData := make(map[string]any, len(schema.Fields))
+	piiFieldCount := 0
 	for _, f := range schema.Fields {
+		if f.PIIMask {
+			piiFieldCount++
+		}
 		switch f.BubbleType {
 		case "number":
 			sampleData[f.Name] = 42
@@ -65,12 +69,15 @@ func GenerateAPIConnectorJSON(schema repair.SchemaSpec, baseURL string) string {
 					"data":           sampleData,
 					"repairsApplied": []string{},
 					"pii": map[string]any{
-						"maskedCount":   1,
-						"restoredCount": 1,
+						"maskedCount":   piiFieldCount,
+						"restoredCount": piiFieldCount,
 					},
 					"usage": map[string]any{
 						"plan":             "pro",
+						"dailyLimit":       500,
 						"creditsRemaining": 499,
+						"lastInputTokens":  64,
+						"maxInputTokens":   8000,
 						"timeoutBudgetMs":  18000,
 					},
 				},

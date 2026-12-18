@@ -209,46 +209,37 @@ func (s *SupabaseStore) PublishSchema(ctx context.Context, sessionKey, slug stri
 
 func (s *SupabaseStore) ConsumeQuota(ctx context.Context, sessionKey, appID, userID string, plan metering.Plan, tokens int) (metering.UsageSnapshot, bool, error) {
 	today := time.Now().UTC().Format("2006-01-02")
-	q := fmt.Sprintf("/rest/v1/bubblekit_tenant_usage?session_key=eq.%s&app_id=eq.%s&user_id=eq.%s&usage_date=eq.%s&limit=1",
-		url.QueryEscape(sessionKey), url.QueryEscape(appID), url.QueryEscape(userID), url.QueryEscape(today))
+	spec := metering.SpecForPlan(plan)
 
-	var rows []supaUsageRow
-	if err := s.doJSON(ctx, http.MethodGet, q, nil, "", &rows); err != nil {
+	rpcReq := map[string]any{
+		"p_session_key": sessionKey,
+		"p_app_id":      appID,
+		"p_user_id":     userID,
+		"p_plan":        string(plan),
+		"p_daily_limit": spec.DailyRequests,
+		"p_tokens":      tokens,
+	}
+	var rows []struct {
+		RequestsUsed int  `json:"requests_used"`
+		TokensUsed   int  `json:"tokens_used"`
+		Allowed      bool `json:"allowed"`
+	}
+	if err := s.doJSON(ctx, http.MethodPost, "/rest/v1/rpc/bubblekit_consume_quota", rpcReq, "", &rows); err != nil {
 		return metering.UsageSnapshot{}, false, err
+	}
+	if len(rows) == 0 {
+		return metering.UsageSnapshot{}, false, fmt.Errorf("empty rpc response from bubblekit_consume_quota")
 	}
 
 	rec := &usageRecord{
-		AppID:     appID,
-		UserID:    userID,
-		Plan:      plan,
-		UsageDate: today,
-	}
-	if len(rows) > 0 {
-		rec.RequestsUsed = rows[0].RequestsUsed
-		rec.TokensUsed = rows[0].TokensUsed
-	}
-
-	spec := metering.SpecForPlan(plan)
-	if rec.RequestsUsed >= spec.DailyRequests {
-		return buildSnapshot(rec, spec), false, nil
-	}
-
-	rec.RequestsUsed++
-	rec.TokensUsed += tokens
-
-	upsert := supaUsageRow{
-		SessionKey:   sessionKey,
 		AppID:        appID,
 		UserID:       userID,
-		Plan:         string(plan),
+		Plan:         plan,
 		UsageDate:    today,
-		RequestsUsed: rec.RequestsUsed,
-		TokensUsed:   rec.TokensUsed,
+		RequestsUsed: rows[0].RequestsUsed,
+		TokensUsed:   rows[0].TokensUsed,
 	}
-	if err := s.doJSON(ctx, http.MethodPost, "/rest/v1/bubblekit_tenant_usage?on_conflict=session_key,app_id,user_id,usage_date", []supaUsageRow{upsert}, "resolution=merge-duplicates", nil); err != nil {
-		return metering.UsageSnapshot{}, false, err
-	}
-	return buildSnapshot(rec, spec), true, nil
+	return buildSnapshot(rec, spec), rows[0].Allowed, nil
 }
 
 func (s *SupabaseStore) ListUsage(ctx context.Context, sessionKey string) ([]metering.UsageSnapshot, error) {
@@ -334,22 +325,16 @@ func (s *SupabaseStore) CheckRateLimit(ctx context.Context, scopeKey string, max
 		return true, nil
 	}
 	bucket := time.Now().UTC().Format("200601021504")
-	q := fmt.Sprintf("/rest/v1/bubblekit_rate_limits?scope_key=eq.%s&window_bucket=eq.%s&limit=1", url.QueryEscape(scopeKey), url.QueryEscape(bucket))
-	var rows []struct {
-		HitCount int `json:"hit_count"`
-	}
-	if err := s.doJSON(ctx, http.MethodGet, q, nil, "", &rows); err != nil {
+	var allowed bool
+	if err := s.doJSON(ctx, http.MethodPost, "/rest/v1/rpc/bubblekit_check_rate_limit", map[string]any{
+		"p_scope_key":      scopeKey,
+		"p_window_bucket":  bucket,
+		"p_max_per_minute": maxPerMinute,
+	}, "", &allowed); err != nil {
 		// Fail open on transient DB telemetry outage so Bubble runtime does not break.
 		return true, nil
 	}
-	count := 1
-	if len(rows) > 0 {
-		count = rows[0].HitCount + 1
-	}
-	_ = s.doJSON(ctx, http.MethodPost, "/rest/v1/bubblekit_rate_limits?on_conflict=scope_key,window_bucket", []map[string]any{
-		{"scope_key": scopeKey, "window_bucket": bucket, "hit_count": count},
-	}, "resolution=merge-duplicates", nil)
-	return count <= maxPerMinute, nil
+	return allowed, nil
 }
 
 func toSchemaSpec(r supaSchemaRow) repair.SchemaSpec {

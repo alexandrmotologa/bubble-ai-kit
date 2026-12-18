@@ -20,16 +20,16 @@ import (
 
 // ExecuteInput describes a single runtime inference call against a Bubble schema.
 type ExecuteInput struct {
-	MaskedPrompt   string
-	Schema         repair.SchemaSpec
-	Plan           metering.Plan
-	ProviderHint   string // auto, gemini, openai, anthropic, deterministic
-	FaultMode      string // none, markdown_and_commas, type_mismatch, missing_required, timeout_failover
-	BYOKKey        string
-	HTTPClient     *http.Client
-	GeminiBaseURL  string
-	OpenAIBaseURL  string
-	AnthropicURL   string
+	MaskedPrompt  string
+	Schema        repair.SchemaSpec
+	Plan          metering.Plan
+	ProviderHint  string // auto, gemini, openai, anthropic, deterministic
+	FaultMode     string // none, markdown_and_commas, type_mismatch, missing_required, timeout_failover
+	BYOKKey       string
+	HTTPClient    *http.Client
+	GeminiBaseURL string
+	OpenAIBaseURL string
+	AnthropicURL  string
 }
 
 // ExecutionOutput carries the raw upstream output before deterministic JSON repair.
@@ -53,6 +53,8 @@ var (
 	invoiceNumRe   = regexp.MustCompile(`(?i)\b(?:INV|REC|ORD)[-_#]?[A-Z0-9\-]{3,20}\b`)
 	properNameRe   = regexp.MustCompile(`\b([A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20})\b`)
 	quotedListItem = regexp.MustCompile(`(?:^|\n)\s*(?:[-*]|\d+\.)\s+([^\n]+)`)
+	parenGroupRe   = regexp.MustCompile(`\([^)]*\)`)
+	clauseSplitRe  = regexp.MustCompile(`(?i)\b(?:items:|because of|to eliminate|pain points:|issues:)\s*(.+)$`)
 )
 
 // RunWithFailover executes upstream LLM inference within the context deadline and falls back deterministically.
@@ -494,15 +496,31 @@ func inferListField(prompt string) []string {
 			return out
 		}
 	}
-	segments := strings.Split(prompt, ",")
+
+	// Scrub PII tokens and parenthetical contact details before splitting clauses.
+	scrubbed := parenGroupRe.ReplaceAllString(prompt, " ")
+	scrubbed = emailTokenRe.ReplaceAllString(scrubbed, " ")
+	scrubbed = phoneTokenRe.ReplaceAllString(scrubbed, " ")
+	scrubbed = ibanTokenRe.ReplaceAllString(scrubbed, " ")
+	scrubbed = cardTokenRe.ReplaceAllString(scrubbed, " ")
+
+	if m := clauseSplitRe.FindStringSubmatch(scrubbed); len(m) == 2 {
+		scrubbed = m[1]
+	}
+
+	rawParts := strings.FieldsFunc(scrubbed, func(r rune) bool {
+		return r == ',' || r == ';'
+	})
 	out := make([]string, 0, 4)
-	for _, seg := range segments {
-		s := strings.TrimSpace(seg)
-		if s != "" && len(s) <= 72 {
-			out = append(out, s)
-		}
-		if len(out) >= 4 {
-			break
+	for _, seg := range rawParts {
+		for _, sub := range strings.Split(seg, " and ") {
+			s := strings.TrimSpace(strings.TrimRight(sub, "."))
+			if s != "" && len(s) <= 72 {
+				out = append(out, s)
+			}
+			if len(out) >= 4 {
+				return out
+			}
 		}
 	}
 	return out

@@ -86,3 +86,59 @@ func TestWebhookSSRFRejection(t *testing.T) {
 		t.Fatalf("expected 200 for valid Bubble URL, got %d: %s", rec2.Code, rec2.Body.String())
 	}
 }
+
+func TestFieldLevelPIIToggleAndPreviewExport(t *testing.T) {
+	h := newTestMux()
+
+	// Schema with piiMask: false on every field should bypass PII masking.
+	execBody := `{
+		"schema": {
+			"slug": "no-pii-contract",
+			"name": "NoPIIContract",
+			"fields": [
+				{"name": "contact_name", "bubbleType": "text", "required": true, "piiMask": false},
+				{"name": "work_email", "bubbleType": "text", "required": true, "piiMask": false}
+			]
+		},
+		"prompt": "Elena Rostova (elena@acme.io)",
+		"provider": "deterministic",
+		"faultMode": "none"
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/api/execute", bytes.NewBufferString(execBody))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+	piiObj := resp["pii"].(map[string]any)
+	if piiObj["maskedCount"].(float64) != 0 {
+		t.Fatalf("expected maskedCount 0 when all fields have piiMask=false, got %v", piiObj["maskedCount"])
+	}
+
+	// Preview export should include custom field without saving to DB.
+	prevBody := `{
+		"action": "preview",
+		"schema": {
+			"slug": "unsaved-preview",
+			"name": "UnsavedPreview",
+			"fields": [
+				{"name": "invoice_total", "bubbleType": "number", "required": true, "piiMask": false}
+			]
+		}
+	}`
+	reqPrev := httptest.NewRequest(http.MethodPost, "/api/schemas", bytes.NewBufferString(prevBody))
+	reqPrev.Header.Set("Content-Type", "application/json")
+	recPrev := httptest.NewRecorder()
+	h.ServeHTTP(recPrev, reqPrev)
+	if recPrev.Code != http.StatusOK {
+		t.Fatalf("expected 200 for preview export, got %d: %s", recPrev.Code, recPrev.Body.String())
+	}
+	var prevResp map[string]any
+	_ = json.Unmarshal(recPrev.Body.Bytes(), &prevResp)
+	if !bytes.Contains([]byte(prevResp["apiConnectorJson"].(string)), []byte("invoice_total")) {
+		t.Fatalf("expected invoice_total in preview apiConnectorJson")
+	}
+}

@@ -24,7 +24,7 @@ type RepairResult struct {
 var (
 	fenceStartRe    = regexp.MustCompile("(?i)```(?:json|javascript|js)?\\s*")
 	trailingCommaRe = regexp.MustCompile(`,(\s*[}\]])`)
-	numericStripRe  = regexp.MustCompile(`[,$€£¥\s]`)
+	currencyStripRe = regexp.MustCompile(`[$€£¥\s]`)
 )
 
 // RepairAndValidate deterministically extracts, repairs, and coerces raw LLM output to a Bubble schema.
@@ -67,9 +67,8 @@ func RepairAndValidate(raw string, schema SchemaSpec) RepairResult {
 		addRepair("normalized_smart_quotes")
 	}
 
-	// Extract first balanced JSON object.
-	extracted, hadWrapper, ok := extractFirstJSONObject(cleaned)
-	if !ok {
+	candidates := extractAllBalancedJSONObjects(cleaned)
+	if len(candidates) == 0 {
 		return RepairResult{
 			OK:             false,
 			RepairsApplied: repairs,
@@ -77,42 +76,66 @@ func RepairAndValidate(raw string, schema SchemaSpec) RepairResult {
 			ErrorMessage:   "no balanced JSON object found in model output",
 		}
 	}
-	if hadWrapper {
-		addRepair("extracted_balanced_json")
-	}
 
-	// Normalize single-quoted tokens, raw control chars, and Python/JS literals outside strings.
-	normalized, didSingleQuotes, didControl, didLiterals := sanitizeJSONTokens(extracted)
-	if didSingleQuotes {
-		addRepair("converted_single_quoted_tokens")
-	}
-	if didControl {
-		addRepair("escaped_control_chars")
-	}
-	if didLiterals {
-		addRepair("normalized_python_literals")
-	}
-
-	// Strip trailing commas repeatedly to handle nested trailing commas.
-	for {
-		next := trailingCommaRe.ReplaceAllString(normalized, "$1")
-		if next == normalized {
-			break
-		}
-		normalized = next
-		addRepair("removed_trailing_commas")
-	}
-
-	dec := json.NewDecoder(bytes.NewBufferString(normalized))
-	dec.UseNumber()
 	var parsed map[string]any
-	if err := dec.Decode(&parsed); err != nil {
+	var normalized string
+	var lastParseErr error
+	var chosenCandidate balancedCandidate
+
+	for _, cand := range candidates {
+		norm, didSingleQuotes, didControl, didLiterals, didComments := sanitizeJSONTokens(cand.raw)
+		didTrailing := false
+		for {
+			next := trailingCommaRe.ReplaceAllString(norm, "$1")
+			if next == norm {
+				break
+			}
+			norm = next
+			didTrailing = true
+		}
+
+		dec := json.NewDecoder(bytes.NewBufferString(norm))
+		dec.UseNumber()
+		var obj map[string]any
+		if err := dec.Decode(&obj); err != nil {
+			lastParseErr = err
+			normalized = norm
+			continue
+		}
+		parsed = obj
+		normalized = norm
+		chosenCandidate = cand
+		if cand.hadWrapper {
+			addRepair("extracted_balanced_json")
+		}
+		if didSingleQuotes {
+			addRepair("converted_single_quoted_tokens")
+		}
+		if didControl {
+			addRepair("escaped_control_chars")
+		}
+		if didLiterals {
+			addRepair("normalized_python_literals")
+		}
+		if didComments {
+			addRepair("stripped_json_comments")
+		}
+		if didTrailing {
+			addRepair("removed_trailing_commas")
+		}
+		break
+	}
+
+	if parsed == nil {
+		if chosenCandidate.hadWrapper {
+			addRepair("extracted_balanced_json")
+		}
 		return RepairResult{
 			OK:             false,
 			RepairedRaw:    normalized,
 			RepairsApplied: repairs,
 			ErrorCode:      "JSON_PARSE_FAILED",
-			ErrorMessage:   fmt.Sprintf("failed to parse repaired JSON: %v", err),
+			ErrorMessage:   fmt.Sprintf("failed to parse repaired JSON: %v", lastParseErr),
 		}
 	}
 
@@ -250,11 +273,7 @@ func coerceFieldValue(f FieldSpec, val any) (any, string, error) {
 		case float64:
 			return v, "", nil
 		case string:
-			cleaned := numericStripRe.ReplaceAllString(strings.TrimSpace(v), "")
-			if cleaned == "" {
-				return nil, "", fmt.Errorf("cannot parse empty string as number for field %q", f.Name)
-			}
-			n, err := strconv.ParseFloat(cleaned, 64)
+			n, err := parseLocaleNumber(v)
 			if err != nil {
 				return nil, "", fmt.Errorf("cannot parse %q as number for field %q", v, f.Name)
 			}
@@ -357,6 +376,48 @@ func coerceFieldValue(f FieldSpec, val any) (any, string, error) {
 	}
 }
 
+func parseLocaleNumber(raw string) (float64, error) {
+	cleaned := currencyStripRe.ReplaceAllString(strings.TrimSpace(raw), "")
+	// Strip leading currency codes like EUR, USD, GBP, RON.
+	cleaned = strings.TrimLeft(cleaned, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+	cleaned = strings.TrimRight(cleaned, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+	if cleaned == "" {
+		return 0, fmt.Errorf("empty number")
+	}
+
+	lastComma := strings.LastIndexByte(cleaned, ',')
+	lastDot := strings.LastIndexByte(cleaned, '.')
+
+	switch {
+	case lastComma >= 0 && lastDot >= 0:
+		if lastComma > lastDot {
+			// European: 2.480,00 -> 2480.00
+			cleaned = strings.ReplaceAll(cleaned, ".", "")
+			cleaned = strings.ReplaceAll(cleaned, ",", ".")
+		} else {
+			// Anglo-Saxon: 1,250.00 -> 1250.00
+			cleaned = strings.ReplaceAll(cleaned, ",", "")
+		}
+	case lastComma >= 0:
+		commaCount := strings.Count(cleaned, ",")
+		after := cleaned[lastComma+1:]
+		if commaCount == 1 && len(after) >= 1 && len(after) <= 2 {
+			// Decimal comma: 45,50 -> 45.50
+			cleaned = strings.ReplaceAll(cleaned, ",", ".")
+		} else {
+			// Thousands separator: 1,250 or 1,250,000
+			cleaned = strings.ReplaceAll(cleaned, ",", "")
+		}
+	case lastDot >= 0:
+		if strings.Count(cleaned, ".") > 1 {
+			// Thousands dots: 1.250.000
+			cleaned = strings.ReplaceAll(cleaned, ".", "")
+		}
+	}
+
+	return strconv.ParseFloat(cleaned, 64)
+}
+
 func parseBoolString(raw string) (bool, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "true", "yes", "y", "1", "on":
@@ -368,55 +429,75 @@ func parseBoolString(raw string) (bool, bool) {
 	}
 }
 
-func extractFirstJSONObject(s string) (string, bool, bool) {
-	start := strings.IndexByte(s, '{')
-	if start == -1 {
-		return "", false, false
-	}
-	depth := 0
-	inString := false
-	var quoteChar byte
-	escaped := false
-
-	for i := start; i < len(s); i++ {
-		c := s[i]
-		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-			if c == '\\' {
-				escaped = true
-				continue
-			}
-			if c == quoteChar {
-				inString = false
-			}
-			continue
-		}
-		if c == '"' || c == '\'' {
-			inString = true
-			quoteChar = c
-			continue
-		}
-		if c == '{' {
-			depth++
-		} else if c == '}' {
-			depth--
-			if depth == 0 {
-				hadWrapper := start > 0 || i < len(s)-1
-				return s[start : i+1], hadWrapper, true
-			}
-		}
-	}
-	return "", false, false
+type balancedCandidate struct {
+	raw        string
+	hadWrapper bool
 }
 
-func sanitizeJSONTokens(input string) (string, bool, bool, bool) {
+func extractAllBalancedJSONObjects(s string) []balancedCandidate {
+	var out []balancedCandidate
+	offset := 0
+	for offset < len(s) {
+		rel := strings.IndexByte(s[offset:], '{')
+		if rel == -1 {
+			break
+		}
+		start := offset + rel
+		depth := 0
+		inString := false
+		var quoteChar byte
+		escaped := false
+		closed := false
+
+		for i := start; i < len(s); i++ {
+			c := s[i]
+			if inString {
+				if escaped {
+					escaped = false
+					continue
+				}
+				if c == '\\' {
+					escaped = true
+					continue
+				}
+				if c == quoteChar {
+					inString = false
+				}
+				continue
+			}
+			if c == '"' || c == '\'' {
+				inString = true
+				quoteChar = c
+				continue
+			}
+			if c == '{' {
+				depth++
+			} else if c == '}' {
+				depth--
+				if depth == 0 {
+					hadWrapper := start > 0 || i < len(s)-1
+					out = append(out, balancedCandidate{
+						raw:        s[start : i+1],
+						hadWrapper: hadWrapper,
+					})
+					offset = i + 1
+					closed = true
+					break
+				}
+			}
+		}
+		if !closed {
+			offset = start + 1
+		}
+	}
+	return out
+}
+
+func sanitizeJSONTokens(input string) (string, bool, bool, bool, bool) {
 	var out strings.Builder
 	out.Grow(len(input) + 16)
 
-	var didSingleQuotes, didControl, didLiterals bool
+	var didSingleQuotes, didControl, didLiterals, didComments bool
 	inDouble := false
 	inSingle := false
 	escaped := false
@@ -491,6 +572,30 @@ func sanitizeJSONTokens(input string) (string, bool, bool, bool) {
 			continue
 		}
 
+		// Strip // line comments and /* block comments */ outside strings.
+		if c == '/' && i+1 < len(input) {
+			if input[i+1] == '/' {
+				didComments = true
+				i += 2
+				for i < len(input) && input[i] != '\n' {
+					i++
+				}
+				out.WriteByte('\n')
+				continue
+			}
+			if input[i+1] == '*' {
+				didComments = true
+				i += 2
+				for i+1 < len(input) && !(input[i] == '*' && input[i+1] == '/') {
+					i++
+				}
+				if i+1 < len(input) {
+					i++
+				}
+				continue
+			}
+		}
+
 		// Replace Python/JS bare tokens outside string literals.
 		if unicode.IsLetter(rune(c)) {
 			j := i
@@ -518,7 +623,7 @@ func sanitizeJSONTokens(input string) (string, bool, bool, bool) {
 		out.WriteByte(c)
 	}
 
-	return out.String(), didSingleQuotes, didControl, didLiterals
+	return out.String(), didSingleQuotes, didControl, didLiterals, didComments
 }
 
 func writeEscapedControl(out *strings.Builder, c byte) bool {
