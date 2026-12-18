@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -74,11 +76,18 @@ func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "errorCode": "METHOD_NOT_ALLOWED"})
 		return
 	}
+	dbSecret := strings.TrimSpace(os.Getenv("BUBBLEKIT_DB_SECRET"))
+	secretHashPrefix := ""
+	if dbSecret != "" {
+		sum := sha256.Sum256([]byte(dbSecret))
+		secretHashPrefix = hex.EncodeToString(sum[:])[:8]
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"service":         "bubble-ai-kit",
-		"store":           s.Store.BackendName(),
-		"timeoutBudgetMs": int(metering.TimeoutBudget(0).Milliseconds()),
+		"ok":               true,
+		"service":          "bubble-ai-kit",
+		"store":            s.Store.BackendName(),
+		"secretHashPrefix": secretHashPrefix,
+		"timeoutBudgetMs":  int(metering.TimeoutBudget(0).Milliseconds()),
 		"uptimeSec":       int(time.Since(s.StartedAt).Seconds()),
 		"providers": map[string]bool{
 			"gemini":        strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "",
