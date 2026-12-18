@@ -51,7 +51,7 @@ var (
 	ibanTokenRe    = regexp.MustCompile(`__PII_IBAN_\d+__`)
 	cardTokenRe    = regexp.MustCompile(`__PII_CARD_\d+__`)
 	invoiceNumRe   = regexp.MustCompile(`(?i)\b(?:INV|REC|ORD)[-_#]?[A-Z0-9\-]*\d[A-Z0-9\-]{1,19}\b`)
-	properNameRe   = regexp.MustCompile(`\b([A-Z][a-z]{1,20}(?:\s+[A-Z][A-Za-z]{1,20}){1,2})\b`)
+	properNameRe   = regexp.MustCompile(`\b([A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]+[A-Za-z]{0,18}){1,2})\b`)
 	quotedListItem = regexp.MustCompile(`(?:^|\n)\s*(?:[-*]|\d+\.)\s+([^\n]+)`)
 	parenGroupRe   = regexp.MustCompile(`\([^)]*\)`)
 	clauseSplitRe  = regexp.MustCompile(`(?i)\b(?:items:|because of|to eliminate|pain points:|issues:)\s*(.+)$`)
