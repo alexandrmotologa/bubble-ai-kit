@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -85,8 +86,12 @@ func GenerateAPIConnectorJSON(schema repair.SchemaSpec, baseURL string) string {
 		},
 	}
 
-	b, _ := json.MarshalIndent(doc, "", "  ")
-	return string(b)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(doc)
+	return strings.TrimRight(buf.String(), "\n")
 }
 
 // GenerateSSAJavaScript builds Bubble Plugin Editor v4 Server-Side Action Node.js code.

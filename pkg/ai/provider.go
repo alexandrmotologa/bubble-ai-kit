@@ -50,8 +50,8 @@ var (
 	phoneTokenRe   = regexp.MustCompile(`__PII_PHONE_\d+__`)
 	ibanTokenRe    = regexp.MustCompile(`__PII_IBAN_\d+__`)
 	cardTokenRe    = regexp.MustCompile(`__PII_CARD_\d+__`)
-	invoiceNumRe   = regexp.MustCompile(`(?i)\b(?:INV|REC|ORD)[-_#]?[A-Z0-9\-]{3,20}\b`)
-	properNameRe   = regexp.MustCompile(`\b([A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20})\b`)
+	invoiceNumRe   = regexp.MustCompile(`(?i)\b(?:INV|REC|ORD)[-_#]?[A-Z0-9\-]*\d[A-Z0-9\-]{1,19}\b`)
+	properNameRe   = regexp.MustCompile(`\b([A-Z][a-z]{1,20}(?:\s+[A-Z][A-Za-z]{1,20}){1,2})\b`)
 	quotedListItem = regexp.MustCompile(`(?:^|\n)\s*(?:[-*]|\d+\.)\s+([^\n]+)`)
 	parenGroupRe   = regexp.MustCompile(`\([^)]*\)`)
 	clauseSplitRe  = regexp.MustCompile(`(?i)\b(?:items:|because of|to eliminate|pain points:|issues:)\s*(.+)$`)
@@ -442,7 +442,7 @@ func inferNumberField(fname, prompt string, nums []float64) float64 {
 	// Prefer a number explicitly near seat/total/amount/score keywords when multiple numbers exist.
 	for _, kw := range []string{"seats", "seat", "users", "total", "amount", "eur", "usd", "priority", "score"} {
 		if strings.Contains(fname, kw) || kw == "total" {
-			re := regexp.MustCompile(`(?i)` + kw + `[^0-9]{0,12}(\d[\d,]*(?:\.\d+)?)`)
+			re := regexp.MustCompile(`(?i)\b` + kw + `[^0-9]{0,24}(\d[\d,]*(?:\.\d+)?)`)
 			if m := re.FindStringSubmatch(prompt); len(m) == 2 {
 				cleaned := strings.ReplaceAll(m[1], ",", "")
 				if val, err := strconv.ParseFloat(cleaned, 64); err == nil {
@@ -527,11 +527,12 @@ func inferListField(prompt string) []string {
 }
 
 func extractNumbers(prompt string) []float64 {
-	// Mask out PII tokens first so __PII_EMAIL_1__ does not yield 1 as a numeric total.
+	// Mask out PII tokens and invoice IDs first so __PII_EMAIL_1__ or INV-2026-8841 do not pollute numeric amounts.
 	scrubbed := emailTokenRe.ReplaceAllString(prompt, " ")
 	scrubbed = phoneTokenRe.ReplaceAllString(scrubbed, " ")
 	scrubbed = ibanTokenRe.ReplaceAllString(scrubbed, " ")
 	scrubbed = cardTokenRe.ReplaceAllString(scrubbed, " ")
+	scrubbed = invoiceNumRe.ReplaceAllString(scrubbed, " ")
 
 	matches := numberTokenRe.FindAllStringSubmatch(scrubbed, -1)
 	out := make([]float64, 0, len(matches))
