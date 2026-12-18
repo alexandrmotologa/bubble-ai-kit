@@ -1,0 +1,52 @@
+{
+  "name": "Bubble AI Kit - LeadQualification",
+  "calls": [
+    {
+      "name": "Run_LeadQualification",
+      "method": "POST",
+      "url": "https://your-bubble-ai-kit.vercel.app/api/execute",
+      "use_as": "action",
+      "data_type": "json",
+      "include_errors_in_response": true,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Bubble-App-Id": "<your_bubble_app_id>",
+        "X-Bubble-User-Id": "<Current User's unique id>",
+        "X-User-Plan": "<Current User's plan: free|pro|enterprise>",
+        "X-Api-Key": "<optional BUBBLEKIT_API_KEY>"
+      },
+      "body": {
+        "schemaSlug": "lead-qualification",
+        "prompt": "<dynamic_prompt_text>",
+        "restorePii": true,
+        "faultMode": "none"
+      },
+      "expected_response_sample": {
+        "ok": true,
+        "schemaSlug": "lead-qualification",
+        "schemaVersion": 1,
+        "data": {
+          "contact_name": "Elena Rostova",
+          "work_email": "elena@acme.io",
+          "phone_e164": "+40 721 555 123",
+          "estimated_seats": 45,
+          "qualified": true,
+          "fit_tier": "enterprise",
+          "pain_points": [
+            "manual workflow bottlenecks"
+          ]
+        },
+        "repairsApplied": [],
+        "pii": {
+          "maskedCount": 2,
+          "restoredCount": 2
+        },
+        "usage": {
+          "plan": "pro",
+          "creditsRemaining": 499,
+          "timeoutBudgetMs": 18000
+        }
+      }
+    }
+  ]
+}

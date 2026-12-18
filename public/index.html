@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bubble-ai-kit — Bubble.io AI Runtime Gateway & Schema Repair Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a href="#main-workspace" class="skip-link">Skip to workspace</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a href="/" class="brand-mark" aria-label="bubble-ai-kit home">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="6" fill="#0D47FF" />
+            <path d="M7.5 12.25L10.5 15.25L16.5 9.25" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="brand-title">bubble-ai-kit</span>
+        </a>
+        <span id="runtime-badge" class="status-chip" aria-live="polite">Checking runtime</span>
+      </div>
+
+      <nav class="schema-tabs" id="schema-tabs" aria-label="Saved Bubble schemas"></nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-new-schema" class="btn btn-secondary">New Schema</button>
+        <button type="button" id="btn-open-export" class="btn btn-primary">Export Bubble Artifacts</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-workspace" class="workspace-shell" tabindex="-1">
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+
+    <div class="split-workspace">
+      <!-- Left Pane: Bubble Schema Designer & Runtime Request Builder -->
+      <section class="pane pane-left" aria-labelledby="designer-heading">
+        <div class="pane-header">
+          <h1 id="designer-heading" class="pane-title">Bubble Schema Contract</h1>
+          <div class="schema-meta-actions">
+            <span id="schema-status-pill" class="pill pill-neutral">DRAFT v1</span>
+            <button type="button" id="btn-save-schema" class="btn btn-secondary">Save Draft</button>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <div class="form-row-2">
+            <div class="field-group">
+              <label for="schema-name">Schema Name</label>
+              <input id="schema-name" type="text" placeholder="LeadQualification" autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label for="schema-slug">API Slug</label>
+              <input id="schema-slug" type="text" placeholder="lead-qualification" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="schema-prompt">System Extraction Instruction</label>
+            <input id="schema-prompt" type="text" placeholder="Extract structured fields for Bubble CRM." autocomplete="off" />
+          </div>
+
+          <div class="fields-header">
+            <span class="section-subhead">Bubble Data Fields (<span id="field-count" class="mono">0</span>/25)</span>
+            <button type="button" id="btn-add-field" class="btn btn-ghost">Add Field</button>
+          </div>
+
+          <div id="fields-list" class="fields-list" aria-live="polite"></div>
+        </div>
+
+        <div class="card-block">
+          <div class="pane-header compact">
+            <h2 class="pane-title">Runtime Simulator</h2>
+            <div class="preset-group" role="group" aria-label="Sample prompt presets">
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="lead">Lead + PII</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="invoice">Invoice + IBAN</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="support">Support Ticket</button>
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="field-group">
+              <label for="tenant-plan">Tenant Plan</label>
+              <select id="tenant-plan">
+                <option value="free">Free (25 req/day)</option>
+                <option value="pro" selected>Pro (500 req/day)</option>
+                <option value="enterprise">Enterprise (5,000 req/day)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="bubble-app-id">X-Bubble-App-Id</label>
+              <input id="bubble-app-id" type="text" value="acme-crm-bubble" autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label for="bubble-user-id">X-Bubble-User-Id</label>
+              <input id="bubble-user-id" type="text" value="usr_pro_2088" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="runtime-prompt">Inbound Bubble Payload Text</label>
+            <textarea id="runtime-prompt" rows="4" placeholder="Paste customer text, email, phone, IBAN, or invoice summary..."></textarea>
+          </div>
+
+          <div class="form-row-2 align-end">
+            <div class="field-group">
+              <label for="fault-mode">LLM Fault Simulation</label>
+              <select id="fault-mode">
+                <option value="markdown_and_commas">Markdown Fences + Trailing Commas</option>
+                <option value="type_mismatch">Type Mismatch ($ / yes / CSV list)</option>
+                <option value="missing_required">Missing Required Field Error</option>
+                <option value="timeout_failover">18s Timeout Failover</option>
+                <option value="none">Clean Deterministic / Live LLM</option>
+              </select>
+            </div>
+
+            <div class="run-controls">
+              <label class="checkbox-inline" for="restore-pii">
+                <input id="restore-pii" type="checkbox" checked />
+                <span>Restore PII</span>
+              </label>
+              <button type="button" id="btn-run-pipeline" class="btn btn-primary">
+                <span id="run-spinner" class="spinner" hidden aria-hidden="true"></span>
+                <span id="run-label">Run Pipeline</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane: 4-Stage Pipeline Inspector & HITL Review Gate -->
+      <section class="pane pane-right" aria-labelledby="inspector-heading">
+        <div class="pane-header">
+          <h2 id="inspector-heading" class="pane-title">Pipeline Inspector</h2>
+          <div class="hitl-gate">
+            <button type="button" id="btn-publish-schema" class="btn btn-emerald" disabled>
+              Approve &amp; Publish Schema
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage 1: Quota & Timeout Telemetry -->
+        <div class="stage-card">
+          <div class="stage-head">
+            <span class="stage-title">Quota &amp; Timeout Guard</span>
+            <span id="stage-provider-badge" class="pill pill-neutral">Waiting for run</span>
+          </div>
+          <div class="quota-grid">
+            <div class="metric-cell">
+              <span class="metric-label">Plan Tier</span>
+              <span id="metric-plan" class="metric-value mono">-</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Credits Remaining</span>
+              <span id="metric-credits" class="metric-value mono">-</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Latency / Budget</span>
+              <span id="metric-latency" class="metric-value mono">-</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Repairs / PII</span>
+              <span id="metric-counts" class="metric-value mono">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage 2: Reversible PII Vault Diff -->
+        <div class="stage-card">
+          <div class="stage-head">
+            <span class="stage-title">PII Vault Redaction Diff</span>
+            <span id="pii-summary-pill" class="pill pill-neutral">0 masked</span>
+          </div>
+          <div id="pii-findings-bar" class="token-strip" aria-live="polite"></div>
+          <pre id="pii-masked-preview" class="code-box mono">Run the pipeline to inspect the masked outbound prompt sent to upstream models.</pre>
+        </div>
+
+        <!-- Stage 3: Deterministic JSON Auto-Repair -->
+        <div class="stage-card">
+          <div class="stage-head">
+            <span class="stage-title">JSON Auto-Repair &amp; Bubble Output</span>
+            <span id="repair-status-pill" class="pill pill-neutral">Idle</span>
+          </div>
+          <div id="repair-tags-bar" class="token-strip" aria-live="polite"></div>
+          <div class="diff-grid">
+            <div>
+              <div class="code-label">Raw Upstream Output</div>
+              <pre id="raw-output-box" class="code-box mono">{}</pre>
+            </div>
+            <div>
+              <div class="code-label">Repaired Bubble-Safe JSON</div>
+              <pre id="repaired-output-box" class="code-box code-box-valid mono">{}</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage 4: Anti-SSRF Callback Tester & Recent Execution Logs -->
+        <div class="stage-card">
+          <div class="stage-head">
+            <span class="stage-title">Bubble Backend Workflow Callback &amp; Audit Ledger</span>
+            <span id="webhook-status-pill" class="pill pill-neutral">Anti-SSRF Active</span>
+          </div>
+
+          <div class="webhook-row">
+            <div class="field-group flex-1">
+              <label for="webhook-url">Bubble Callback URL (HTTPS only)</label>
+              <input id="webhook-url" type="url" value="https://app.bubble.io/api/1.1/wf/lead_qualified" autocomplete="off" />
+            </div>
+            <button type="button" id="btn-test-webhook" class="btn btn-secondary">Validate Callback</button>
+          </div>
+          <p id="webhook-feedback" class="helper-note" aria-live="polite"></p>
+
+          <div class="logs-wrap">
+            <table class="logs-table">
+              <thead>
+                <tr>
+                  <th>User / Plan</th>
+                  <th>Schema</th>
+                  <th>Status</th>
+                  <th>PII</th>
+                  <th>Repairs</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="logs-tbody">
+                <tr>
+                  <td colspan="6" class="empty-cell">No runs recorded in this session yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Export Bubble Artifacts Modal -->
+  <div id="export-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="export-modal-title" class="pane-title">Bubble.io Export Artifacts</h2>
+        <button type="button" id="btn-close-export" class="btn btn-ghost" aria-label="Close export modal">Close</button>
+      </div>
+
+      <div class="export-tabs" role="tablist">
+        <button type="button" role="tab" id="tab-connector" class="tab-btn active" aria-selected="true">API Connector JSON</button>
+        <button type="button" role="tab" id="tab-ssa" class="tab-btn" aria-selected="false">Plugin v4 Server-Side Action JS</button>
+      </div>
+
+      <pre id="export-code-box" class="code-box code-box-tall mono"></pre>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-download-export" class="btn btn-secondary">Download File</button>
+        <button type="button" id="btn-copy-export" class="btn btn-primary">Copy to Clipboard</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
