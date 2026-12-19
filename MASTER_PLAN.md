@@ -13,11 +13,11 @@ Bubble's official MCP (`mcp.bubble.io/mcp`) helps developers *build* Bubble page
 3. **Unmetered token bills per Bubble user plan:** Free-tier Bubble users trigger expensive GPT/Claude calls infinitely unless the founder builds custom credit tracking, model-tier routing, and hard daily limits outside Bubble's UI.
 4. **Raw PII sent to external models:** Customer names, emails, IBANs, and phone numbers stored in Bubble Data Types leave unfiltered in API Connector bodies.
 
-### 1.2 Ecosystem Audit Across `B:\workgit` (0% Overlap)
-An audit of existing Bubble, guardrail, and proxy repositories in `B:\workgit` confirms zero functional duplication:
-- `bubble-io-dev-studio`, `bubble-io-cli`, `bubble-io-ai-translator`, `bubble-io-dead-code-detector`, `bubble-io-visual-tester`: All 5 are **design-time developer utilities** for inspecting, backing up, translating, dead-code-scanning, or visually regression-testing `.bubble` editor apps.
-- `n8n-nodes-guardrails`: Custom npm node package built strictly for **n8n** workflows, not Bubble.io API Connector or Bubble Plugin v4 Server-Side Actions.
-- `schemadoctor`, `llmmeter`, `maskforge`: Generic infrastructure tools (generic streaming SSE JSON AST proxy for local SLMs, FinOps cost attribution/margin analyzer, and PostgreSQL/MySQL dump anonymizer).
+### 1.2 Ecosystem Positioning (0% Overlap)
+Comparison against companion Bubble, guardrail, and proxy repositories confirms zero functional duplication:
+- [bubble-io-dev-studio](https://github.com/alexandrmotologa/bubble-io-dev-studio), [bubble-io-cli](https://github.com/alexandrmotologa/bubble-io-cli), [bubble-io-ai-translator](https://github.com/alexandrmotologa/bubble-io-ai-translator), [bubble-io-dead-code-detector](https://github.com/alexandrmotologa/bubble-io-dead-code-detector), [bubble-io-visual-tester](https://github.com/alexandrmotologa/bubble-io-visual-tester): All 5 are **design-time developer utilities** for inspecting, backing up, translating, dead-code-scanning, or visually regression-testing `.bubble` editor apps.
+- [n8n-nodes-guardrails](https://github.com/alexandrmotologa/n8n-nodes-guardrails): Custom npm node package built strictly for **n8n** workflows, not Bubble.io API Connector or Bubble Plugin v4 Server-Side Actions.
+- [schemadoctor](https://github.com/alexandrmotologa/schemadoctor), [llmmeter](https://github.com/alexandrmotologa/llmmeter), [maskforge](https://github.com/alexandrmotologa/maskforge): Generic infrastructure tools (generic streaming SSE JSON AST proxy for local SLMs, FinOps cost attribution/margin analyzer, and PostgreSQL/MySQL dump anonymizer).
 - `bubble-ai-kit` (this project): A **production AI runtime gateway built specifically for Bubble.io and Low-Code SaaS apps**. It sits between Bubble's API Connector / Server-Side Actions and LLM providers (`Gemini`, `OpenAI`, `Claude`) with Bubble-typed JSON Schema validation and deterministic auto-repair (`text`, `number`, `yes/no`, `list of texts`), reversible PII vaulting before inference, plan-aware credit and rate metering (`free`, `pro`, `enterprise`) keyed by `X-Bubble-App-Id` and `X-Bubble-User-Id`, provider failover under Bubble's 30s timeout (`18s` deadline), anti-SSRF Bubble Backend Workflow callbacks, and a 1-click **Bubble API Connector + Server-Side Plugin Code Exporter**.
 
 ### 1.3 Portfolio, GitHub and LinkedIn Positioning
@@ -105,13 +105,13 @@ Bubble's API Connector fails whenever JSON fields change type (`"42"` instead of
 
 - **Language:** Clean English-only UI (`EN`).
 - **Responsive & WCAG 2.1 AA:** Verified on Vercel live across `320px` to `1920px` (`0` overflow, `white-space: nowrap; flex-shrink: 0` on controls) + `accesslumens` (`0` Critical/Serious issues).
-- **Supabase Persistence:** Isolated `bubblekit_*` tables inside `testeazycode` (`testeazycode-apps` / `sudzuehzbxdtnhyhgrxn`) with RLS + per-session workspace state.
-- **Portfolio Integration:** Deploy live on Vercel (Go serverless endpoints + compact web studio), capture real desktop/mobile screenshots + demo GIF (`docs/images/bubble-ai-kit_demo.gif`), sync `mtlg-site` + `mtlglabs-space`, and broadcast via `B:\workgit\broadcast_x.js`.
+- **Supabase Persistence:** Isolated `bubblekit_*` tables in Supabase Postgres with RLS + per-session workspace state.
+- **Deployment & Media:** Deploy live on Vercel (Go serverless endpoints + compact web studio) with real desktop/mobile screenshots and demo GIF (`docs/images/bubble-ai-kit_demo.gif`).
 
 ## 6. Directory Structure
 
 ```text
-B:\workgit\bubble-ai-kit\
+bubble-ai-kit/
 ├── api/                                     # Vercel Go 1.27 Serverless Functions
 │   ├── health.go
 │   ├── execute.go                           # Main AI proxy + PII mask + schema repair + metering
@@ -152,4 +152,4 @@ B:\workgit\bubble-ai-kit\
 3. **Phase 3: Schema Designer & Repair Lab UI (`public/`)**
    - Build interactive Bubble schema editor, fault-injection repair viewer, PII diff inspector, credit usage telemetry, and 1-click Bubble export modals.
 4. **Phase 4: Live Vercel Audit, Branding, Media & Portfolio Sync**
-   - Run `go test ./...`, deploy live to Vercel, verify live schema repair + Bubble export E2E, run Playwright 6-viewport responsive check + `accesslumens`, create logo/screenshots/demo GIF (`docs/images/bubble-ai-kit_demo.gif`), sync `mtlg-site` + `mtlglabs-space`, and broadcast via `B:\workgit\broadcast_x.js`.
+   - Run `go test ./...`, deploy live to Vercel, verify live schema repair + Bubble export E2E, run Playwright 6-viewport responsive check + `accesslumens`, and capture logo/screenshots/demo GIF (`docs/images/bubble-ai-kit_demo.gif`).

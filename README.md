@@ -31,13 +31,13 @@ Bubble's native API Connector and Server-Side Actions fail in production when an
 
 `bubble-ai-kit` sits between Bubble.io and upstream models (`Gemini`, `OpenAI`, `Anthropic`) with a deterministic Go proxy and a live Schema Designer and Repair Lab.
 
-## Positioning in the `B:\workgit` ecosystem (0% overlap)
+## Ecosystem positioning (0% overlap)
 
-`bubble-ai-kit` fills a distinct runtime gap alongside existing Bubble and guardrail repositories in `B:\workgit`:
+`bubble-ai-kit` fills a distinct runtime gap alongside companion Bubble and guardrail repositories:
 
-- `bubble-io-dev-studio`, `bubble-io-cli`, `bubble-io-ai-translator`, `bubble-io-dead-code-detector`, `bubble-io-visual-tester`: Design-time developer tools for inspecting, backing up, translating, dead-code-scanning, or visually regression-testing `.bubble` editor applications.
-- `n8n-nodes-guardrails`: Community node package built strictly for n8n workflows rather than Bubble.io API Connector or Bubble Plugin v4 Server-Side Actions.
-- `schemadoctor`, `llmmeter`, `maskforge`: General-purpose infrastructure tools (streaming SLM JSON proxy, multi-provider FinOps cost proxy, and PostgreSQL/MySQL dump anonymizer).
+- [bubble-io-dev-studio](https://github.com/alexandrmotologa/bubble-io-dev-studio), [bubble-io-cli](https://github.com/alexandrmotologa/bubble-io-cli), [bubble-io-ai-translator](https://github.com/alexandrmotologa/bubble-io-ai-translator), [bubble-io-dead-code-detector](https://github.com/alexandrmotologa/bubble-io-dead-code-detector), [bubble-io-visual-tester](https://github.com/alexandrmotologa/bubble-io-visual-tester): Design-time developer tools for inspecting, backing up, translating, dead-code-scanning, or visually regression-testing `.bubble` editor applications.
+- [n8n-nodes-guardrails](https://github.com/alexandrmotologa/n8n-nodes-guardrails): Community node package built strictly for n8n workflows rather than Bubble.io API Connector or Bubble Plugin v4 Server-Side Actions.
+- [schemadoctor](https://github.com/alexandrmotologa/schemadoctor), [llmmeter](https://github.com/alexandrmotologa/llmmeter), [maskforge](https://github.com/alexandrmotologa/maskforge): General-purpose infrastructure tools (streaming SLM JSON proxy, multi-provider FinOps cost proxy, and PostgreSQL/MySQL dump anonymizer).
 - `bubble-ai-kit`: Targets Bubble.io's production runtime contract specifically: Bubble-typed schema repair (`text`, `number`, `yes/no`, `list of texts`, `enum`), an `18s` context deadline under Bubble's 30-second limit, atomic per-`X-Bubble-User-Id` plan quotas (`free`, `pro`, `enterprise`), field-controlled reversible PII masking, anti-SSRF Bubble Backend Workflow callbacks, and 1-click export of Bubble API Connector JSON and Plugin v4 Server-Side Action JS.
 
 ## Core capabilities

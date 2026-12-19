@@ -1,4 +1,4 @@
--- bubble-ai-kit isolated schema for Supabase Postgres (testeazycode project)
+-- bubble-ai-kit isolated schema for Supabase Postgres
 -- Provisions tables, indexes, private server-secret verification, and RLS policies.
 
 create schema if not exists bubblekit_internal;
