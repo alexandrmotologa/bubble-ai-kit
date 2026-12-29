@@ -143,7 +143,7 @@ returns table (
   allowed boolean
 )
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -151,10 +151,8 @@ declare
   v_req integer;
   v_tok integer;
 begin
-  if not bubblekit_internal.verify_server_secret() then
-    raise exception 'unauthorized' using errcode = '42501';
-  end if;
-
+  -- Access control is enforced by RLS policies on public.bubblekit_tenant_usage
+  -- using bubblekit_internal.verify_server_secret().
   insert into public.bubblekit_tenant_usage (
     session_key, app_id, user_id, plan, usage_date, requests_used, tokens_used, updated_at
   )
@@ -199,16 +197,14 @@ create or replace function public.bubblekit_check_rate_limit(
 )
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
   v_hits integer;
 begin
-  if not bubblekit_internal.verify_server_secret() then
-    raise exception 'unauthorized' using errcode = '42501';
-  end if;
-
+  -- Access control is enforced by RLS policies on public.bubblekit_rate_limits
+  -- using bubblekit_internal.verify_server_secret().
   insert into public.bubblekit_rate_limits (scope_key, window_bucket, hit_count, updated_at)
   values (p_scope_key, p_window_bucket, 1, now())
   on conflict (scope_key, window_bucket)
